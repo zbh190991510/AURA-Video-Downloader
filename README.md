@@ -1,6 +1,6 @@
 # AURA视频下载器 (AURA Video Downloader)
 
-[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](./LICENSE)
+[![License: MIT-NC Combined](https://img.shields.io/badge/License-MIT%20%2B%20NonCommercial%20%2B%20NoClaude%20%2B%20NoCapture-red.svg)](./LICENSE)
 [![Version](https://img.shields.io/badge/Version-v1.0.0-2563EB.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
 [![GUI](https://img.shields.io/badge/GUI-Qt%206%20(PySide6)-41CD52.svg)](./src/qt_gui.py)
@@ -97,4 +97,10 @@ python -m venv .venv
 
 ## 📄 许可协议 (License)
 
-本项目基于 [**MIT + No Capture License (`MITNC-1.1`)**](./LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.1`）发布。
+本项目采用 **三合一叠加限制许可协议（[MIT + Non-Commercial + No Claude + No Capture Combined License](./LICENSE)）** 发布（`SPDX-License-Identifier: LicenseRef-MIT-NonCommercial-NoClaude-NoCapture-1.0`），所有使用者必须**同时遵守**以下全部三项核心限制：
+
+1. **非商业用途限制（Non-Commercial Only）**：仅允许个人学习、教学及非商业技术研究免费使用与非盈利分享；未经作者书面授权，严禁任何形式的商业售卖、付费打包、收费引流变现或商业服务部署。
+2. **No Claude 具名排除条款（源自 `MITNC-1.0`）**：明确排除 Anthropic, PBC 及其关联方、爬虫管线与 Claude 系列模型抓取、训练、蒸馏、评测或使用本项目。
+3. **No Capture 行为排除与 TDM 保留条款（源自 `MITNC-1.1`）**：明示保留全部文本与数据挖掘（TDM）权利，禁止任何利用公开第三方作品训练大模型却实施“非对称研究限制”或“非对称 VIP 门禁”的受控机构抓取、训练或使用本项目。
+
+完整法律文本请参阅根目录下的 [LICENSE](./LICENSE) 文件。
