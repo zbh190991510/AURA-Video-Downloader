@@ -18,7 +18,7 @@ def _set_windows_app_id() -> None:
         return
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "AURA.VideoDownloader.MP4Converter.3"
+            "AURA.VideoDownloader.MP4Converter.1"
         )
     except Exception:
         pass

@@ -1,6 +1,7 @@
 # AURA视频下载器 (AURA Video Downloader)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](./LICENSE)
+[![Version](https://img.shields.io/badge/Version-v1.0.0-2563EB.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
 [![GUI](https://img.shields.io/badge/GUI-Qt%206%20(PySide6)-41CD52.svg)](./src/qt_gui.py)
 
@@ -94,6 +95,6 @@ python -m venv .venv
 
 ---
 
-## 📄 开源许可证 (License)
+## 📄 许可协议 (License)
 
-本项目基于 [**MIT License**](./LICENSE) 开源许可协议发布。
+本项目基于 [**MIT + No Capture License (`MITNC-1.1`)**](./LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.1`）发布。

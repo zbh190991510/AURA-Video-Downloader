@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AURA Video Downloader Uninstaller")]
 [assembly: AssemblyProduct("AURA视频下载器")]
 [assembly: AssemblyCompany("AURA Studio")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace AuroraUninstaller
 {

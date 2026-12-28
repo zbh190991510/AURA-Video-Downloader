@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("AURA视频下载器 Setup Installer")]
 [assembly: AssemblyProduct("AURA视频下载器")]
 [assembly: AssemblyCompany("AURA Studio")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace AuroraSetup
 {
@@ -446,7 +446,7 @@ namespace AuroraSetup
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = "v3.0  x64",
+                    Text = "v1.0.0  x64",
                     FontSize = 10.5,
                     FontWeight = FontWeights.Bold,
                     Foreground = BrushHex("#2563EB")
@@ -1215,7 +1215,7 @@ namespace AuroraSetup
             bool zh = opts.Language == "zh";
             string displayName = zh ? "AURA视频下载器" : "AURA Video Downloader";
             string metaJson = string.Format(
-                "{{\n  \"language\": \"{0}\",\n  \"display_name\": \"{1}\",\n  \"version\": \"3.0.0\",\n  \"installed_at\": \"{2}\"\n}}\n",
+                "{{\n  \"language\": \"{0}\",\n  \"display_name\": \"{1}\",\n  \"version\": \"1.0.0\",\n  \"installed_at\": \"{2}\"\n}}\n",
                 zh ? "zh-CN" : "en-US",
                 displayName,
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -1398,7 +1398,7 @@ namespace AuroraSetup
                     if (key == null) return;
                     key.SetValue("DisplayName", displayName, RegistryValueKind.String);
                     key.SetValue("DisplayIcon", mainExePath + ",0", RegistryValueKind.String);
-                    key.SetValue("DisplayVersion", "3.0.0", RegistryValueKind.String);
+                    key.SetValue("DisplayVersion", "1.0.0", RegistryValueKind.String);
                     key.SetValue("Publisher", "AURA Studio", RegistryValueKind.String);
                     key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                     key.SetValue("UninstallString", "\"" + uninstallExePath + "\"", RegistryValueKind.String);
