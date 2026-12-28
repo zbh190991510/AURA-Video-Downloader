@@ -1,0 +1,30 @@
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Build & PyInstaller outputs
+build/
+dist/
+*.spec
+*.old_*.exe
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local user data, cookies, wallpapers & downloaded media (never commit personal data)
+UserData/
+Downloads/
+.vdl_temp/
+settings.json
+*cookies*.txt
+bili_avatar.png
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
