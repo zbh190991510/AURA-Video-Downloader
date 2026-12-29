@@ -2,12 +2,15 @@
 
 [![License: MIT-NC Combined](https://img.shields.io/badge/License-MIT%20%2B%20NonCommercial%20%2B%20NoClaude%20%2B%20NoCapture-red.svg)](./LICENSE)
 [![Version](https://img.shields.io/badge/Version-v1.0.0-2563EB.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
-[![GUI](https://img.shields.io/badge/GUI-Qt%206%20(PySide6)-41CD52.svg)](./src/qt_gui.py)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64%20%7C%20Android%208%2B-0078D6.svg)](https://github.com/zbh190991510/AURA-Video-Downloader/releases)
+[![GUI](https://img.shields.io/badge/GUI-Qt%206%20%7C%20Jetpack%20Compose-41CD52.svg)](./src/qt_gui.py)
 
-**AURA视频下载器** 是一款基于 **Python + Qt 6 (`PySide6`)** 构建的现代化 Windows 桌面音视频流解析下载与显卡硬件加速 MP4 转换工具。程序**内置 FFmpeg 引擎**，无需安装 Python 或手动配置环境变量，开箱即用。
+**AURA视频下载器** 是一款跨平台音视频流解析下载与智能 MP4 转换工具，同时提供 **Windows 桌面端（Python + Qt 6 `PySide6`）** 与 **Android 移动端（Kotlin + Jetpack Compose）**。桌面端与移动端均**内置 FFmpeg 引擎**，无需配置环境变量，开箱即用。
 
-> 📦 **直接下载使用**：请前往右侧 [**Releases**](https://github.com/zbh190991510/AURA-Video-Downloader/releases) 页面下载最新版图形化安装程序 `AURA视频下载器_Setup.exe`（支持中英双语安装向导与极速启动）或免安装单文件便携版 `AURA视频下载器.exe`。
+> 📦 **直接下载使用**：请前往右侧 [**Releases**](https://github.com/zbh190991510/AURA-Video-Downloader/releases) 页面下载：
+> - **Windows 安装版**：`AURA-Video-Downloader-Setup-v1.0.0.exe`（支持中英双语安装向导与极速启动）
+> - **Windows 便携版**：`AURA-Video-Downloader-Portable-v1.0.0.exe`（免安装单文件版）
+> - **Android 通用安装版**：`AURA-Video-Downloader-v1.0.0-universal.apk`（全架构通用 `arm64-v8a` / `armeabi-v7a` / `x86_64`，支持 Android 8.0+）
 
 ---
 
@@ -28,8 +31,12 @@
 - **双阶段实时进度条 & 个性化毛玻璃主题**
   - **阶段 01（下载）** 与 **阶段 02（MP4 转换）** 双进度条独立实时展示百分比、网速、预计剩余时间与转码倍速。
   - 支持 **深色 / 浅色主题持久化记忆**，以及 **自定义背景壁纸 + 实时高斯毛玻璃卡片调节**（明暗度、不透明度、模糊半径实时预览）。
-- **中英双语现代化安装与卸载向导**
+- **中英双语现代化安装与卸载向导（Windows）**
   - 提供基于原生 WPF 构建的 `简体中文 / English` 双语安装器与卸载器，默认安装在 C 盘并支持自定义任意路径，自动在安装目录内创建专属 `UserData`（存放配置/壁纸/本地会话）与 `Downloads`（默认保存目录）文件夹。
+- **Android 原生客户端（Jetpack Compose）**
+  - 原生 Kotlin + Material 3 极光毛玻璃界面，完整支持多引擎流媒体解析、动态画质帧率探测、深度网页/HLS AES-128 嗅探、整页批量提取、本地扫码会话、智能/H.264/HEVC 转码与后台前台服务保活。
+  - 支持 Android 系统“分享链接”直达解析，转换完成自动保存至系统 `Movies/AURA视频下载器` 目录并支持一键播放与分享。
+  - 全架构通用包（`arm64-v8a` / `armeabi-v7a` / `x86_64`），同时兼容现代 64 位真机、老旧 32 位设备及模拟器。
 
 ---
 
@@ -44,7 +51,8 @@ AURA-Video-Downloader/
 ├── assets/                     # 多分辨率 Win32 原生图标与应用视觉资源
 ├── installer/                  # 中英双语 WPF 现代化安装与卸载向导源码及高分屏清单
 ├── scripts/                    # 图标资源生成与处理工具脚本
-├── src/                        # 核心业务源码（Qt 6 界面、流嗅探、HLS 解密、FFmpeg 与 GPU 硬件转码、配置管理）
+├── src/                        # Windows 桌面端核心业务源码（Qt 6 界面、流嗅探、HLS 解密、FFmpeg 与 GPU 转码）
+├── android/                    # Android 原生移动端工程（Kotlin + Jetpack Compose + 内置解析与 FFmpeg 引擎）
 └── tests/                      # 端到端自动化测试套件
 ```
 
@@ -70,6 +78,16 @@ python -m venv .venv
 
 # 5. 构建免安装单文件便携版 -> dist\AURA视频下载器.exe
 .\.venv\Scripts\python.exe build_exe.py
+```
+
+### Android APK 本地构建
+
+环境要求：**Android Studio**、**JDK 17+**、**Android SDK**。
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleRelease
+# 输出文件：android\app\build\outputs\apk\release\app-release.apk
 ```
 
 ---

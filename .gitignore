@@ -28,3 +28,21 @@ bili_avatar.png
 Thumbs.db
 .vscode/
 .idea/
+
+# Local promo video artifacts & helper scripts (not part of source release)
+promo/
+scripts/*promo*
+scripts/*rvc*
+scripts/*tts*
+scripts/capture_*
+
+# Android build outputs, local SDK paths & private release keystores
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore/
+android/*.apk
+android/*.jks
+android/*.keystore
