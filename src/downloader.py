@@ -190,15 +190,22 @@ def _build_options_from_ytdlp_info(info: dict, source_url: str) -> List[VideoQua
     video_candidates: List[Tuple[Tuple[int, int, int, float, int], VideoQualityOption]] = []
     seen_tier_keys = set()
 
-    # Sort raw formats so within each quality tier we pick the best-compatible / highest-bitrate stream first:
-    # Prefer H.264 > HEVC > AV1/VP9 within the same tier for instant lossless MP4 remuxing!
+    # Sort raw formats so within each quality tier we pick the cleanest, best-performing stream first:
+    # - For 2K/4K (>=1440p) or Bilibili high-bitrate/60fps/4K tiers (qn >= 112), strongly prefer HEVC (H.265)
+    #   over legacy H.264/AVC (Bilibili's 4K AVC track suffers from fixed-GOP scene-cut macroblocking & ~70% bloat,
+    #   while HEVC is crystal-clean and still instant-remuxes losslessly in our unified Smart Convert mode).
+    # - For standard <=1080p tiers, keep H.264 preferred for universal legacy compatibility.
     def _raw_sort_key(fmt: dict) -> Tuple[int, int, int, int, float]:
         q_val = fmt.get("quality")
         qn = int(q_val) if isinstance(q_val, (int, float)) and is_bili else 0
         h = int(fmt.get("height") or 0)
         fps = int(round(float(fmt.get("fps") or 0.0)))
         vc = _short_vcodec_name(str(fmt.get("vcodec") or ""))
-        codec_pref = 3 if vc == "H.264" else (2 if vc == "HEVC" else 1)
+        prefer_hevc = (h >= 1440) or (is_bili and qn >= 112)
+        if prefer_hevc:
+            codec_pref = 4 if vc == "HEVC" else (3 if vc == "H.264" else (2 if vc == "AV1" else 1))
+        else:
+            codec_pref = 3 if vc == "H.264" else (2 if vc == "HEVC" else 1)
         tbr = float(fmt.get("tbr") or fmt.get("vbr") or 0.0)
         return (qn, h, fps, codec_pref, tbr)
 
@@ -256,10 +263,12 @@ def _build_options_from_ytdlp_info(info: dict, source_url: str) -> List[VideoQua
         else:
             primary = f"源站原画 ({fmt_id or ext})"
 
-        # Always display frame rate (帧率) clearly after every quality option!
+        # Always display frame rate (帧率) & video codec clearly after every quality option!
         meta_parts: List[str] = [fps_label]
         if width > 0 and height > 0:
             meta_parts.append(f"{width}×{height}")
+        if vc_tag:
+            meta_parts.append(vc_tag)
 
         v_size = fmt.get("filesize") or fmt.get("filesize_approx")
         duration = info.get("duration")
@@ -484,8 +493,11 @@ def _build_ytdlp_format(url: str, quality_opt: VideoQualityOption) -> str:
         selectors.append(f"{fid}+bestaudio/{fid}")
 
     # 2. Exact Bilibili qn tier match + closest-lower qn fallback across multi-video Bilibili queues
+    #    For high tiers (qn >= 112: 1080P高码率 / 1080P60 / 4K / HDR / 8K), prefer clean HEVC over legacy AVC.
     if quality_opt.bili_qn is not None and _is_bilibili_url(url):
         qn = quality_opt.bili_qn
+        if qn >= 112:
+            selectors.append(f"bestvideo[quality={qn}][vcodec^=hvc]{f}+bestaudio/bestvideo[quality={qn}][vcodec^=hev]{f}+bestaudio")
         selectors.append(f"bestvideo[quality={qn}]{f}+bestaudio/best[quality={qn}]{f}")
         selectors.append(f"bestvideo[quality<={qn}]{f}+bestaudio/best[quality<={qn}]{f}")
 
@@ -493,12 +505,28 @@ def _build_ytdlp_format(url: str, quality_opt: VideoQualityOption) -> str:
     max_h = quality_opt.target_height
     max_fps = quality_opt.target_fps
     if max_h is not None:
+        if max_h >= 1440:
+            selectors.append(
+                f"bestvideo[height<={max_h}][height>=1440][vcodec^=hvc]{f}+bestaudio/"
+                f"bestvideo[height<={max_h}][height>=1440][vcodec^=hev]{f}+bestaudio"
+            )
         if max_fps and max_fps < 50:
             selectors.append(
                 f"bestvideo[height<={max_h}][fps<=35]{f}+bestaudio/best[height<={max_h}][fps<=35]{f}"
             )
         selectors.append(
             f"bestvideo[height<={max_h}]{f}+bestaudio/best[height<={max_h}]{f}"
+        )
+    else:
+        # Auto-best: prefer clean HEVC for 2K/4K+ or Bilibili high-bitrate tiers before generic bestvideo
+        if _is_bilibili_url(url):
+            selectors.append(
+                f"bestvideo[quality>=112][vcodec^=hvc]{f}+bestaudio/"
+                f"bestvideo[quality>=112][vcodec^=hev]{f}+bestaudio"
+            )
+        selectors.append(
+            f"bestvideo[height>=1440][vcodec^=hvc]{f}+bestaudio/"
+            f"bestvideo[height>=1440][vcodec^=hev]{f}+bestaudio"
         )
 
     # 4. Universal highest-available fallback so batch items without lower tiers never fail
@@ -629,6 +657,14 @@ def _download_via_ytdlp(
         "progress_hooks": [_progress_hook],
         "logger": _YtDlpLogger(log_cb, cancel_token),
     }
+    # Prefer HEVC over bloated legacy AVC on 2K/4K & Bilibili high-tier auto-selection
+    if not (quality.specific_format_id and quality.probed_source_url == url):
+        if (
+            quality.target_height is None
+            or quality.target_height >= 1440
+            or (quality.bili_qn is not None and quality.bili_qn >= 112)
+        ):
+            ydl_opts["format_sort"] = ["res", "fps", "vcodec:h265"]
     _apply_site_auth_opts(url, ydl_opts)
 
     if log_cb:

@@ -100,9 +100,40 @@ object VideoDownloader {
                 val vbr: Double,
                 val fmtId: String,
                 val vcodec: String,
+                val qn: Int,
                 val hasAudio: Boolean,
                 val filesize: Long?
             )
+
+            fun shortCodec(vc: String): String {
+                val low = vc.lowercase(Locale.US)
+                return when {
+                    low.startsWith("hvc") || low.startsWith("hev") || low.contains("265") -> "HEVC"
+                    low.startsWith("avc") || low.contains("264") -> "H.264"
+                    low.startsWith("av01") || low == "av1" -> "AV1"
+                    low.startsWith("vp9") || low.startsWith("vp09") -> "VP9"
+                    else -> ""
+                }
+            }
+
+            fun codecPriority(c: FmtCand): Int {
+                val tag = shortCodec(c.vcodec)
+                val preferHevc = c.height >= 1440 || (isBili && (c.qn >= 112 || c.vbr >= 2400.0 || (c.fps ?: 0) >= 50))
+                return if (preferHevc) {
+                    when (tag) {
+                        "HEVC" -> 4
+                        "H.264" -> 3
+                        "AV1" -> 2
+                        else -> 1
+                    }
+                } else {
+                    when (tag) {
+                        "H.264" -> 3
+                        "HEVC" -> 2
+                        else -> 1
+                    }
+                }
+            }
 
             val cands = mutableListOf<FmtCand>()
             for (i in 0 until formats.length()) {
@@ -114,27 +145,30 @@ object VideoDownloader {
                 val fps = f.optDouble("fps", 0.0).takeIf { it > 0.0 }?.roundToInt()
                 val vbr = f.optDouble("vbr", 0.0).takeIf { it > 0.0 } ?: f.optDouble("tbr", 0.0)
                 val fmtId = f.optString("format_id")
+                val qn = f.optInt("quality", 0)
                 val acodec = f.optString("acodec")
                 val hasAudio = acodec.isNotBlank() && acodec != "none"
                 val fs = f.optLong("filesize", -1L).takeIf { it > 0L }
                     ?: f.optLong("filesize_approx", -1L).takeIf { it > 0L }
                 if (fmtId.isNotBlank() && h > 0) {
-                    cands.add(FmtCand(h, w, fps, vbr, fmtId, vcodec, hasAudio, fs))
+                    cands.add(FmtCand(h, w, fps, vbr, fmtId, vcodec, qn, hasAudio, fs))
                 }
             }
 
             if (cands.isNotEmpty()) {
-                // Group by (height, fpsBucket, highBitrateBucket) and keep highest quality codec/bitrate per bucket
+                // Group by tier: prefer clean HEVC on 2K/4K & Bilibili high tiers, H.264 on <=1080p standard tiers
                 val grouped = LinkedHashMap<String, FmtCand>()
                 val sorted = cands.sortedWith(
-                    compareByDescending<FmtCand> { it.height }
+                    compareByDescending<FmtCand> { if (isBili) it.qn else 0 }
+                        .thenByDescending { it.height }
                         .thenByDescending { it.fps ?: 0 }
+                        .thenByDescending { codecPriority(it) }
                         .thenByDescending { it.vbr }
                 )
                 for (c in sorted) {
                     val fpsBucket = if ((c.fps ?: 0) >= 50) 60 else 30
-                    val hiBitrate = isBili && c.height in 1000..1120 && fpsBucket < 50 && c.vbr >= 2400.0
-                    val key = "${c.height}_${fpsBucket}_$hiBitrate"
+                    val hiBitrate = isBili && c.height in 1000..1120 && fpsBucket < 50 && (c.qn >= 112 || c.vbr >= 2400.0)
+                    val key = if (isBili && c.qn > 0) "bili_${c.qn}" else "${c.height}_${fpsBucket}_$hiBitrate"
                     if (!grouped.containsKey(key)) {
                         grouped[key] = c
                     }
@@ -145,7 +179,7 @@ object VideoDownloader {
                     val metaParts = mutableListOf<String>()
                     metaParts.add(if (c.fps != null && c.fps > 0) "${c.fps}帧" else "30帧")
                     if (c.width > 0 && c.height > 0) metaParts.add("${c.width}×${c.height}")
-                    if (c.vbr > 0) metaParts.add("${c.vbr.roundToInt()}k")
+                    shortCodec(c.vcodec).takeIf { it.isNotEmpty() }?.let { metaParts.add(it) }
                     if (c.filesize != null) metaParts.add(FormatUtils.formatBytes(c.filesize))
 
                     val fmtExpr = if (c.hasAudio) c.fmtId else "${c.fmtId}+bestaudio/best"
@@ -153,6 +187,7 @@ object VideoDownloader {
                         label = "$tierTitle  (${metaParts.joinToString(" · ")})",
                         targetHeight = c.height,
                         targetFps = c.fps,
+                        biliQn = c.qn.takeIf { isBili && it > 0 },
                         specificFormatId = fmtExpr,
                         probedSourceUrl = url
                     )
@@ -186,12 +221,27 @@ object VideoDownloader {
         if (!quality.specificFormatId.isNullOrBlank() && quality.probedSourceUrl == url) {
             return quality.specificFormatId
         }
-        val th = quality.targetHeight
-        return if (th != null && th > 0) {
-            "bestvideo[height<=$th]+bestaudio/best[height<=$th]/best"
-        } else {
-            "bestvideo+bestaudio/best"
+        val selectors = mutableListOf<String>()
+        val isBili = isBilibiliUrl(url)
+        val qn = quality.biliQn
+        if (isBili && qn != null && qn >= 112) {
+            selectors.add("bestvideo[quality=$qn][vcodec^=hvc]+bestaudio/bestvideo[quality=$qn][vcodec^=hev]+bestaudio")
+            selectors.add("bestvideo[quality=$qn]+bestaudio/best[quality=$qn]")
         }
+        val th = quality.targetHeight
+        if (th != null && th > 0) {
+            if (th >= 1440) {
+                selectors.add("bestvideo[height<=$th][height>=1440][vcodec^=hvc]+bestaudio/bestvideo[height<=$th][height>=1440][vcodec^=hev]+bestaudio")
+            }
+            selectors.add("bestvideo[height<=$th]+bestaudio/best[height<=$th]/best")
+        } else {
+            if (isBili) {
+                selectors.add("bestvideo[quality>=112][vcodec^=hvc]+bestaudio/bestvideo[quality>=112][vcodec^=hev]+bestaudio")
+            }
+            selectors.add("bestvideo[height>=1440][vcodec^=hvc]+bestaudio/bestvideo[height>=1440][vcodec^=hev]+bestaudio")
+            selectors.add("bestvideo+bestaudio/best")
+        }
+        return selectors.joinToString("/")
     }
 
     private fun downloadViaYtDlp(
@@ -218,6 +268,12 @@ object VideoDownloader {
             addOption("--merge-output-format", "mkv")
             addOption("--socket-timeout", 25)
             addOption("--retries", 3)
+            if (!(!quality.specificFormatId.isNullOrBlank() && quality.probedSourceUrl == url)) {
+                val th = quality.targetHeight
+                if (th == null || th >= 1440 || (quality.biliQn ?: 0) >= 112) {
+                    addOption("-S", "res,fps,vcodec:h265")
+                }
+            }
             if (!cookiePath.isNullOrBlank()) {
                 addOption("--cookies", cookiePath)
             }
