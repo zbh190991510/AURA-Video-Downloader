@@ -483,6 +483,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteDownloadedVideos(
+        uris: List<String>,
+        onRequireSystemDeleteConsent: (List<Uri>) -> Unit
+    ) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val (deletedCount, needConsent) = settingsStore.deleteDownloadedVideos(uris)
+            if (needConsent.isNotEmpty()) {
+                onRequireSystemDeleteConsent(needConsent)
+            } else {
+                refreshDownloadedVideos()
+                if (deletedCount > 0) {
+                    showToast("已删除 $deletedCount 个视频")
+                    appendLog("[已下载] 已删除 $deletedCount 个本地 MP4 视频")
+                } else {
+                    showToast("未找到可删除的视频文件")
+                }
+            }
+        }
+    }
+
+    fun onSystemDeleteConsentResult(granted: Boolean, requestedCount: Int) {
+        refreshDownloadedVideos()
+        if (granted) {
+            showToast("已删除 $requestedCount 个视频")
+            appendLog("[已下载] 系统授权删除完成（$requestedCount 个视频）")
+        } else {
+            showToast("已取消删除")
+        }
+    }
+
     // --- Bilibili QR Login ---
     private suspend fun verifyBilibiliOnStartup() {
         val existing = settingsStore.getActiveBilibiliCookiePath() ?: return

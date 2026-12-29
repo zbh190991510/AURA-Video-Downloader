@@ -280,4 +280,32 @@ class SettingsStore(private val context: Context) {
         }
         items
     }
+
+    /**
+     * Delete selected MediaStore video URIs.
+     * Returns Pair(deletedCount, urisRequiringUserConsent) so API 29/30+ can fall back to
+     * MediaStore.createDeleteRequest for files owned by a previous app install.
+     */
+    suspend fun deleteDownloadedVideos(contentUris: List<String>): Pair<Int, List<Uri>> =
+        withContext(Dispatchers.IO) {
+            var deleted = 0
+            val needConsent = mutableListOf<Uri>()
+            val resolver = context.contentResolver
+            for (raw in contentUris) {
+                val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: continue
+                try {
+                    val rows = resolver.delete(uri, null, null)
+                    if (rows > 0) {
+                        deleted++
+                    } else {
+                        needConsent.add(uri)
+                    }
+                } catch (_: SecurityException) {
+                    needConsent.add(uri)
+                } catch (_: Throwable) {
+                    // File may already be removed
+                }
+            }
+            Pair(deleted, needConsent)
+        }
 }

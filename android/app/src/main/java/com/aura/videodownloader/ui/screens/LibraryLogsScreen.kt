@@ -1,10 +1,18 @@
 package com.aura.videodownloader.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,12 +27,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,15 +48,18 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +72,7 @@ import com.aura.videodownloader.engine.FormatUtils
 import com.aura.videodownloader.ui.components.GlassCard
 import com.aura.videodownloader.ui.theme.LocalAuraPalette
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryLogsScreen(
     vm: MainViewModel,
@@ -64,9 +83,33 @@ fun LibraryLogsScreen(
     val context = LocalContext.current
     val videos by vm.downloadedVideos.collectAsState()
     val logs by vm.logs.collectAsState()
+
     var tabIdx by remember { mutableIntStateOf(0) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingConsentCount by remember { mutableIntStateOf(0) }
+
+    val deleteConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val ok = result.resultCode == Activity.RESULT_OK
+        if (ok) {
+            selectionMode = false
+            selectedUris = emptySet()
+        }
+        vm.onSystemDeleteConsentResult(ok, pendingConsentCount)
+        pendingConsentCount = 0
+    }
 
     LaunchedEffect(Unit) { vm.refreshDownloadedVideos() }
+
+    // Keep selectedUris pruned if the underlying video list updates
+    LaunchedEffect(videos) {
+        val valid = videos.map { it.contentUri }.toSet()
+        selectedUris = selectedUris.intersect(valid)
+        if (videos.isEmpty()) selectionMode = false
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -84,12 +127,37 @@ fun LibraryLogsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("已下载与运行日志", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     Text("保存目录: Movies/AURA视频下载器", fontSize = 12.sp, color = palette.textSecondary)
                 }
-                IconButton(onClick = { vm.refreshDownloadedVideos() }) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = palette.accentCyan)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tabIdx == 0 && videos.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (selectionMode) {
+                                    selectionMode = false
+                                    selectedUris = emptySet()
+                                } else {
+                                    selectionMode = true
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (selectionMode) Icons.Rounded.Close else Icons.Rounded.Checklist,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (selectionMode) "完成" else "多选", fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    IconButton(onClick = { vm.refreshDownloadedVideos() }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = palette.accentCyan)
+                    }
                 }
             }
         }
@@ -99,7 +167,13 @@ fun LibraryLogsScreen(
                 listOf("已下载视频 (${videos.size})", "实时日志 (${logs.size})").forEachIndexed { i, title ->
                     SegmentedButton(
                         selected = tabIdx == i,
-                        onClick = { tabIdx = i },
+                        onClick = {
+                            tabIdx = i
+                            if (i != 0) {
+                                selectionMode = false
+                                selectedUris = emptySet()
+                            }
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = i, count = 2)
                     ) {
                         Text(title, fontSize = 12.5.sp)
@@ -109,6 +183,55 @@ fun LibraryLogsScreen(
         }
 
         if (tabIdx == 0) {
+            if (selectionMode && videos.isNotEmpty()) {
+                item {
+                    val allSelected = selectedUris.size == videos.size
+                    GlassCard(
+                        settings = settings,
+                        contentPadding = 10.dp,
+                        accentBorderColor = palette.accentCyan.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    selectedUris = if (allSelected) emptySet()
+                                    else videos.map { it.contentUri }.toSet()
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Text(if (allSelected) "取消全选" else "全选", fontSize = 12.sp)
+                            }
+                            Text(
+                                text = "已选 ${selectedUris.size}/${videos.size}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { showDeleteConfirm = true },
+                                enabled = selectedUris.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.danger,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("删除 (${selectedUris.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (videos.isEmpty()) {
                 item {
                     GlassCard(settings = settings) {
@@ -121,10 +244,45 @@ fun LibraryLogsScreen(
                 }
             } else {
                 items(videos, key = { it.contentUri }) { item ->
-                    GlassCard(settings = settings, isSubCard = true) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Movie, null, tint = palette.accentCyan, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.width(10.dp))
+                    val isChecked = item.contentUri in selectedUris
+                    GlassCard(
+                        settings = settings,
+                        isSubCard = true,
+                        accentBorderColor = if (selectionMode && isChecked) palette.accentCyan else null
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selectionMode) {
+                                            selectedUris = if (isChecked) selectedUris - item.contentUri
+                                            else selectedUris + item.contentUri
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!selectionMode) {
+                                            selectionMode = true
+                                            selectedUris = setOf(item.contentUri)
+                                        }
+                                    }
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (selectionMode) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { checked ->
+                                        selectedUris = if (checked) selectedUris + item.contentUri
+                                        else selectedUris - item.contentUri
+                                    }
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            } else {
+                                Icon(Icons.Rounded.Movie, null, tint = palette.accentCyan, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.width(10.dp))
+                            }
+
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
@@ -142,37 +300,40 @@ fun LibraryLogsScreen(
                                     color = palette.textSecondary
                                 )
                             }
-                            FilledTonalButton(
-                                onClick = {
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(Uri.parse(item.contentUri), "video/mp4")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+                            if (!selectionMode) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(Uri.parse(item.contentUri), "video/mp4")
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "选择播放器"))
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "选择播放器"))
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
-                                Text("播放", fontSize = 11.5.sp)
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            IconButton(
-                                onClick = {
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "video/mp4"
-                                            putExtra(Intent.EXTRA_STREAM, Uri.parse(item.contentUri))
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
+                                    Text("播放", fontSize = 11.5.sp)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "video/mp4"
+                                                putExtra(Intent.EXTRA_STREAM, Uri.parse(item.contentUri))
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "分享视频"))
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "分享视频"))
-                                    }
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(Icons.Rounded.Share, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Share, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -227,5 +388,42 @@ fun LibraryLogsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        val toDelete = selectedUris.toList()
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("确认删除视频", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("确定要永久删除选中的 ${toDelete.size} 个视频文件吗？此操作不可撤销。")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        vm.deleteDownloadedVideos(toDelete) { needConsentUris ->
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && needConsentUris.isNotEmpty()) {
+                                pendingConsentCount = needConsentUris.size
+                                val pi = MediaStore.createDeleteRequest(context.contentResolver, needConsentUris)
+                                deleteConsentLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                            } else {
+                                vm.refreshDownloadedVideos()
+                            }
+                        }
+                        selectionMode = false
+                        selectedUris = emptySet()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = Color.White)
+                ) {
+                    Text("确认删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
